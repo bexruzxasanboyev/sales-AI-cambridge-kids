@@ -1,0 +1,77 @@
+# ===== Secrets =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+authorized_key.json
+big-quanta-*.json
+verdant-coyote-*.json
+**/service-account*.json
+**/*-credentials.json
+
+# ===== Node / React =====
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+
+# ===== Build outputs =====
+dist/
+build/
+.next/
+out/
+.cache/
+.parcel-cache/
+.turbo/
+.vite/
+
+# ===== Editor / OS =====
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ===== Office lock files =====
+.~lock.*#
+~$*
+
+# ===== Logs / temp =====
+*.log
+logs/
+tmp/
+temp/
+
+# ===== Uploads =====
+uploads/
+backend/uploads/
+
+# ===== Python (if any) =====
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# ===== Prisma local db =====
+*.db
+*.sqlite
+*.sqlite3
+
+# ===== Coverage =====
+coverage/
+.nyc_output/
+
+# ===== Misc large/unneeded =====
+*.pptx

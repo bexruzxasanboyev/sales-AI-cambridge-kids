@@ -1,0 +1,1795 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id                        String                 @id @default(cuid())
+  name                      String
+  username                  String                 @unique(map: "Company_email_key")
+  password                  String
+  plan                      String                 @default("start")
+  telegramId                String?
+  telegramEnabled           Boolean                @default(false)
+  sendEachAnalysis          Boolean                @default(false)
+  dailySummaryEnabled       Boolean                @default(true)
+  createdAt                 DateTime               @default(now())
+  isActive                  Boolean                @default(true)
+  managerLimit              Int                    @default(20)
+  totalLimitHours           Int                    @default(500)
+  audioLimitPerManager      Int?                   @default(100)
+  amocrm                    AmoCredential?
+  audioFiles                AudioFile[]
+  audioCosts                AudioCost[]
+  criteria                  CriteriaCategory[]
+  managers                  Manager[]
+  Summary                   Summary[]
+  salesPlans                SalesPlan[]
+  talkTarget                ManagerTalkTarget?
+  chatSessions              ChatSession[]
+  pipelineMappings          PipelineStageMapping[]
+  excludedPipelines         String[]               @default([])
+  // AmoCRM'dagi "Дата платежа" (yoki o'xshash) custom field ID.
+  // Agar set bo'lsa, sotuv sanasi shu field'dan olinadi (closed_at o'rniga).
+  // Vision School: 1630853 — "Дата платежа"
+  salePaymentFieldId        Int?
+  // Kompaniya kurslari haqida AI uchun Markdown ma'lumot.
+  // Narx, bonuslar, modullar, qoidalar — Analysis promptga kontekst sifatida uzatiladi.
+  // Menejer mijozga to'g'ri kurs ma'lumoti berayotganini tekshirish uchun.
+  courseInfo                String?                @db.Text
+  topPerformerPlaybook      Json? // Auto-generated from top performer's successful calls
+  topPerformerUpdatedAt     DateTime? // When playbook was last refreshed
+  objectionLibrary          Json? // B2-4 — auto-built from all company calls
+  objectionLibraryUpdatedAt DateTime? // When library was last refreshed
+  smartTrackers             Json? // B3-5 — manager-defined custom trackers
+  examSessions              ExamSession[]
+  examScenarios             ExamScenario[]
+  featurePermissions        FeaturePermission[]
+  salespersonStats          SalespersonStats[]
+  salesLeads                SalesLead[]
+  leads                     Lead[]
+  clients                   Client[]
+  scenarios                 Scenario[]
+  // Sotuv plan rejimi: "count" (sotuv soni) yoki "amount" (UZS summa)
+  // Reyting > Sotuv jadvalida Summa ustuni ko'rinishi shunga bog'liq.
+  salesPlanMode             String                 @default("count")
+  // Boshliq/ROP tanlagan aktiv bo'limlar. Bo'sh bo'lsa — auto (aktiv menejeri
+  // borlari). Filterlar va analitika faqat shu bo'limlar ustidan ishlaydi.
+  activeDepartmentIds       String[]               @default([])
+  departments               Department[]
+  courses                   Course[]
+  lessonModules             LessonModule[]
+  lessons                   Lesson[]
+  custdevs                  Custdev[]
+  // Imtihon "Kompaniya testi" uchun avtomatik generatsiya qilingan savollar bazasi.
+  // 50-100 ta multiple-choice savol; har imtihondan 15 tasi random tanlanadi.
+  // courseInfo o'zgartirilganda yoki haftalik cron orqali yangilanadi.
+  companyTestPool           Json?
+  companyTestPoolUpdatedAt  DateTime?
+  documents                 CompanyDocument[]
+  // EDIT-014 — Jarima tizimi (kech qolish/kelmaslik uchun)
+  jarimaRule                JarimaRule?
+  // EDIT-021 — Audit checklist template'lari (kompaniya o'z auditini sozlay oladi)
+  auditTemplates            AuditTemplate[]
+  // EDIT-005 — Saqlanadigan filter preset'lar (per user yoki shared)
+  filterPresets             FilterPreset[]
+  // EDIT-022/023/024 — KPI moduli (tier-based foiz va plan)
+  kpiRules                  KpiRule[]
+  kpiPlans                  KpiPlan[]
+  // EDIT-033 — Haftalik smart playlist snapshot'lari (har yakshanba 22:00 generatsiya)
+  smartPlaylists            SmartPlaylist[]
+  // EDIT-034 — Haftalik Voice Awards (g'oliblar e'lon qilinadi Telegram orqali)
+  weeklyAwards              WeeklyAward[]
+  // EDIT-035 — Training mode (test sotuvchi — yangi menejerni ishga olishdan
+  // oldingi amaliy treninglar). Real mijozsiz audio audit qiladi.
+  trainingSessions          TrainingSession[]
+  // EDIT-037 — Knowledge Base maqolalari (moliya, sud kassi, kurs tafsiloti)
+  knowledgeArticles         KnowledgeArticle[]
+  // EDIT-032 — Lead assignment tarixi (cross-potok lead journey)
+  leadAssignments           LeadAssignment[]       @relation("LeadAssignmentCompany")
+  // EDIT-038 — Konsultant tarif tizimi (online kurs tariflari, chegirma logikasi)
+  courseTariffs             CourseTariff[]
+  // EDIT-039 — Kompaniya ofis viloyatlari (mijoz viloyatiga qarab onlayn/ofis taklif)
+  officeRegions             OfficeRegion[]
+}
+
+model Department {
+  id        String    @id // CRM dan kelgan ID (string)
+  name      String
+  parentId  String?
+  companyId String
+  isActive  Boolean   @default(true)
+  syncedAt  DateTime  @default(now()) @updatedAt
+  company   Company   @relation(fields: [companyId], references: [id])
+  managers  Manager[]
+
+  @@index([companyId])
+  @@index([parentId])
+}
+
+model ManagerVideo {
+  id             String    @id @default(cuid())
+  managerId      String
+  scenarioId     Int
+  scenarioName   String
+  operationId    String?
+  videoUrl       String?
+  thumbnailUrl   String?
+  status         String    @default("pending")
+  errorMessage   String?   @db.Text
+  // Music mix — yagona track (Vision: bitta musiqa)
+  musicUrl       String?
+  musicKey       String?
+  musicStartSec  Float?
+  musicEndSec    Float?
+  musicVolume    Float?    @default(1.0)
+  // Backward-compat: 2-track ham qoldiramiz (eski ProSales DB import qilsa)
+  musicUrl2      String?
+  musicKey2      String?
+  musicStartSec2 Float?
+  musicEndSec2   Float?
+  musicVolume2   Float?    @default(1.0)
+  finalVideoUrl  String?
+  finalMixedAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  manager Manager @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@unique([managerId, scenarioId])
+  @@index([managerId])
+  @@index([status])
+}
+
+model SuperAdmin {
+  id        String   @id @default(cuid())
+  name      String
+  username  String   @unique(map: "SuperAdmin_email_key")
+  password  String
+  createdAt DateTime @default(now())
+}
+
+model Manager {
+  id                    String               @id @default(cuid())
+  name                  String
+  email                 String
+  photoUrl              String? // Bitrix PERSONAL_PHOTO (profile rasm)
+  companyId             String
+  // Soft-delete bayrog'i. `false` = menejer arxivlangan/o'chirilgan (audio'lari va
+  // tarixi saqlanadi). AmoCRM/Bitrix sync ham shu maydonni yangilaydi —
+  // tashqi CRM'da deaktivlangan menejer false bo'ladi.
+  isActive              Boolean              @default(true)
+  createdAt             DateTime             @default(now())
+  canViewAll            Boolean              @default(false)
+  canViewDashboard      Boolean              @default(true)
+  canViewRating         Boolean              @default(true)
+  examEnabled           Boolean              @default(false)
+  // Davomat (attendance) pagesida ko'rsatilsinmi — admin har menejer uchun alohida yoqadi
+  attendanceEnabled     Boolean              @default(false)
+  // Admin tomonidan tayinlangan kutilayotgan imtihon (faqat bitta)
+  pendingExamScenarioId String?
+  pendingExamAge        Int?
+  pendingExamGender     String? // "male" | "female"
+  pendingExamName       String?
+  pendingExamAssignedAt DateTime?
+  telegramId            String?
+  password              String?
+  role                  String               @default("sotuvchi")
+  // Bo'lim biriktirish — AmoCRM/Bitrix dan sync orqali yoki qo'lda
+  departmentId          String?
+  department            Department?          @relation(fields: [departmentId], references: [id])
+  // Manager videolari uchun ishlatuvchi rasmi (admin tomonidan yuklanadi)
+  customPhotoUrl        String?
+  audioFiles            AudioFile[]
+  videos                ManagerVideo[]
+  company               Company              @relation(fields: [companyId], references: [id])
+  schedule              ManagerSchedule[]
+  examSessions          ExamSession[]
+  stats                 SalespersonStats?
+  goldenMoments         GoldenMoment[]
+  weeklyStrategies      WeeklyStrategy[]
+  progressHistory       ManagerProgress[]
+  practiceSessions      PracticeSession[]
+  salesLeads            SalesLead[]
+  leads                 Lead[]
+  salesPlans            ManagerSalesPlan[]
+  courseAssignments     CourseAssignment[]
+  moduleAssignments     ModuleAssignment[]
+  lessonAssignments     LessonAssignment[]
+  lessonProgress        LessonProgress[]
+  permissions           Permission[]
+  companyTestAttempts   CompanyTestAttempt[]
+  workSessions          WorkSession[]
+  jarimaRecords         JarimaRecord[]
+  // EDIT-024 — Per-menejer KPI plan (sotuvchi uchun summa bo'yicha rejasi)
+  kpiPlans              KpiPlan[]
+  // EDIT-034 — Haftalik Voice Award g'oliblari (per menejer)
+  weeklyAwards          WeeklyAward[]
+  // EDIT-035 — Training sessionlar (yangi sotuvchini ishga olishdan oldingi trening)
+  trainingSessions      TrainingSession[]
+  // EDIT-037 — Knowledge Base — author yozgan maqolalar
+  knowledgeArticles     KnowledgeArticle[]   @relation("KnowledgeAuthor")
+  // EDIT-032 — Lead assignment tarixi (sotuvchi qaysi lidlarda ishlagan)
+  leadAssignments       LeadAssignment[]     @relation("LeadAssignmentManager")
+}
+
+model AudioFile {
+  id                       String      @id @default(cuid())
+  fileName                 String
+  fileUrl                  String
+  managerId                String?
+  companyId                String
+  phoneNumber              String?
+  duration                 Int?
+  category                 String      @default("sotuv")
+  status                   String      @default("pending")
+  transcription            String?
+  crmLeadId                String?
+  createdAt                DateTime    @default(now())
+  callDate                 DateTime?   @db.Timestamp(6)
+  isSale                   Boolean?    @default(false)
+  saleAmount               Float?      @default(0)
+  saleClosedAt             DateTime?   @db.Timestamp(6)
+  saleResponsibleManagerId String?
+  pipelineName             String?
+  leadCreatedAt            DateTime?   @db.Timestamp(6)
+  firstContactAt           DateTime?   @db.Timestamp(6)
+  leadId                   Int?
+  statusName               String?
+  leadTags                 String?
+  // Bitrix/AmoCRM call direction: "outgoing" | "incoming" | null
+  direction                String?
+  // Lid manbasi (Bitrix Lead.SOURCE_ID) — Instagram, Telegram, va h.k.
+  sourceId                 String?
+  sourceName               String?
+  analysis                 Analysis?
+  company                  Company     @relation(fields: [companyId], references: [id])
+  manager                  Manager?    @relation(fields: [managerId], references: [id])
+  costs                    AudioCost[]
+}
+
+// AudioCost — har bir audio uchun STT/Flash/Pro xarajatlarini yozadi.
+// Bitta audio bir nechta marta qayta tahlil qilinsa — yangi qator yoziladi.
+// Mode: "batch" (Vertex AI batch / Yandex deferred) yoki "online" (interactive).
+model AudioCost {
+  id          String    @id @default(cuid())
+  audioFileId String
+  audioFile   AudioFile @relation(fields: [audioFileId], references: [id], onDelete: Cascade)
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id])
+
+  // STT (Yandex)
+  sttProvider    String? // "yandex"
+  sttMode        String? // "batch" (deferred) | "online" (streaming v3)
+  sttDurationSec Int?
+  sttCostUsd     Float?
+
+  // Diarization (Gemini Flash)
+  flashMode         String? // "batch" | "online"
+  flashInputTokens  Int?
+  flashOutputTokens Int?
+  flashAudioSec     Int? // audio input bo'lsa, taxminiy
+  flashCostUsd      Float?
+
+  // Analysis (Gemini Pro)
+  proMode         String? // "batch" | "online"
+  proInputTokens  Int?
+  proOutputTokens Int?
+  proCostUsd      Float?
+
+  totalCostUsd Float    @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([audioFileId])
+  @@index([companyId, createdAt])
+}
+
+model Analysis {
+  id               String   @id @default(cuid())
+  audioFileId      String   @unique
+  summary          String
+  overallScore     Int
+  leadQuality      String
+  leadScore        Int
+  criteria         Json
+  errors           Json
+  winPoints        Json
+  lossPoints       Json
+  objections       Json
+  managerSpeech    Float
+  clientSpeech     Float
+  coachingInsights Json? // speechRatioAlert, surrenderedObjections, openEnding, criticalMoments, dealRiskScore
+  createdAt        DateTime @default(now())
+
+  // Sud Agent (B5-1) — qisqa qo'ng'iroqlarni menejer reytingidan chiqarish.
+  // Agar audio juda qisqa bo'lib, menejer mezonlarni namoyon eta olmagan bo'lsa,
+  // shu analysis manager avg score hisobiga kirmaydi.
+  judgeSkipped    Boolean @default(false)
+  judgeReason     String? @db.Text
+  // Admin/ROP qo'lda Sud qarorini bekor qilsa → judgeOverridden=true.
+  // Bu bayroq qo'yilgan analizlar backfill/auto-re-judge paytida
+  // qayta hisoblanmaydi (inson qarori ustun).
+  judgeOverridden Boolean @default(false)
+
+  // B2-2 Follow-up Signal (o'ylayman / keyin aytaman detection)
+  requiresFollowup  Boolean   @default(false)
+  followupReason    String? // thinking | family_consultation | boss_consultation | price | timing | other
+  followupPhrase    String?   @db.Text
+  followupDeadline  DateTime? // qachongacha qaytadan qo'ng'iroq qilish kerak
+  followupCompleted Boolean   @default(false) // shu leadga yangi qo'ng'iroq keldi mi
+
+  // B2-9 Promise Tracking
+  promises Json? // [{what, deadline, deadlineDays, timestamp, completed}]
+
+  // B3-4 MEDDIC/BANT Qualification
+  qualification Json? // metric, economicBuyer, decisionCriteria, ... overallQualification
+
+  // B3-10 Respect indicators (mahalliy soft skills)
+  respect Json? // ageAppropriateTone, noPrematureClosing, activeListening, respectScore
+
+  // B2-5 Lead Heat Score
+  leadHeatScore Int? // 0-100
+
+  // B4-1 Call Structure (phases: Salomlashish, Kashfiyot, ...)
+  callStructure Json?
+
+  // B4-1 Questions breakdown (SOPRANO — Situation, Objective, Problem, Resources, Alternatives, Need, Outcome)
+  questionsData Json? @map("questions")
+
+  // B4-1 Close attempts
+  closeAttempts Json?
+
+  // B4-1 Voice of Customer
+  voiceOfCustomer Json?
+
+  // B4-1 Intent signals
+  intentSignals Json?
+
+  // Mijoz profili (AI aniqlaydi har tahlilda — age, gender, interests, fears, region, va h.k.)
+  clientProfile Json?
+
+  audioFile       AudioFile        @relation(fields: [audioFileId], references: [id])
+  cleanedAnalysis CleanedAnalysis?
+
+  @@index([requiresFollowup, followupCompleted])
+  @@index([leadHeatScore])
+}
+
+// ─── Strategist Agent natijasi (Layer 3 — Intelligence) ──────────────────
+// Har menejer uchun haftalik strategik reja. Dushanba ertalab avtomatik
+// yaratiladi. Menejer bir haftalik aniq diqqat joyini va amaliy mashqlarni oladi.
+model WeeklyStrategy {
+  id                String   @id @default(cuid())
+  companyId         String
+  managerId         String
+  manager           Manager  @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  weekOf            DateTime @db.Date // dushanba sanasi
+  focusArea         String // "E'tirozga javob (Looping)"
+  reason            String   @db.Text // nega aynan shu tanlandi
+  weeklyGoals       Json // [{goal, target, measure, technique, example}]
+  practiceExercises Json // [{scenarioId, persona, difficulty}]
+  reviewResult      Json? // juma kuni to'ldiriladi
+  status            String   @default("active") // active | completed | skipped
+  createdAt         DateTime @default(now())
+
+  @@unique([managerId, weekOf])
+  @@index([companyId, weekOf])
+}
+
+// ─── Progress Agent natijasi (Layer 4 — Delivery) ────────────────────────
+// Haftalik snapshot — menejer o'sishi va coaching samaradorligi.
+model ManagerProgress {
+  id                    String   @id @default(cuid())
+  managerId             String
+  manager               Manager  @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  snapshotDate          DateTime @db.Date
+  avgScore              Float
+  conversionRate        Float
+  focusAreaScores       Json // {looping: 68, closing: 55}
+  coachingEffectiveness Float? // 0-100, o'tgan haftadagi strategiyaga nisbatan
+  weeklyGoalsCompleted  Int      @default(0)
+  weeklyGoalsTotal      Int      @default(0)
+  createdAt             DateTime @default(now())
+
+  @@unique([managerId, snapshotDate])
+  @@index([managerId, snapshotDate])
+}
+
+// ─── Pattern Miner Agent natijasi (Layer 2 — Quality) ────────────────────
+// Menejer qo'ng'iroqlaridagi YUTUQLI daqiqalarni topadi.
+// Coach har maslahatda "💪 Zo'r qilgan joylaringiz" bo'limini shu manbadan oladi.
+// Ijobiy motivatsiya 2x samaraliroq bo'ladi (xatolar bilan birga yutuqlar ham ko'rsatiladi).
+model GoldenMoment {
+  id          String   @id @default(cuid())
+  companyId   String
+  managerId   String
+  manager     Manager  @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  audioFileId String
+  timestamp   String // "MM:SS"
+  technique   String // "Value-First Pricing" | "Looping" | "GPS Texnikasi" | ...
+  quote       String   @db.Text // transkriptdan aniq iqtibos
+  whyItWorked String   @db.Text // 1 jumlalik tushuntirish
+  replicable  Boolean  @default(true) // boshqalar ham takrorlay oladimi
+  createdAt   DateTime @default(now())
+
+  @@index([managerId, createdAt])
+  @@index([companyId, createdAt])
+}
+
+// ─── Layer 5: Advanced Intelligence ────────────────────────────────────
+
+// Rival Agent — raqobatchilar haqida ma'lumot
+model Competitor {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  strengths   Json // ["tez yetkazib berish", ...]
+  weaknesses  Json // ["mentor yo'q", ...]
+  counterArgs Json // ["agar X desa, shunday javob ber"]
+  pricingInfo String?  @db.Text
+  lastUpdated DateTime @default(now())
+
+  @@index([companyId])
+}
+
+// Persona Simulator Agent — mijoz personajlari
+model Persona {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String // "Band rahbar Jasur"
+  description String   @db.Text
+  traits      Json // {patience: 20, skepticism: 80, knowledge: 60}
+  objections  Json // tipik e'tirozlar
+  goldenKeys  Json // shu personani yumshatuvchi iboralar
+  createdAt   DateTime @default(now())
+
+  @@index([companyId])
+}
+
+// Red-Alert Agent — at-risk bitimlar
+model RedAlert {
+  id           String    @id @default(cuid())
+  companyId    String
+  managerId    String
+  leadId       String? // AmoCRM lead ID
+  audioFileIds String[] // oxirgi qo'ng'iroqlar
+  riskLevel    String // "medium" | "high" | "critical"
+  reason       String    @db.Text
+  suggestion   String    @db.Text
+  acknowledged Boolean   @default(false)
+  resolvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([managerId, createdAt])
+  @@index([companyId, acknowledged])
+}
+
+// Knowledge-Distiller Agent — har kungi "30 soniyalik saboq"
+model DailyLesson {
+  id         String   @id @default(cuid())
+  companyId  String
+  date       DateTime @db.Date
+  title      String
+  summary    String   @db.Text
+  audioUrl   String? // TTS generated (keyinroq)
+  sourceData Json // qaysi agentlardan olindi
+  createdAt  DateTime @default(now())
+
+  @@unique([companyId, date])
+}
+
+// ─── Trainer Agent natijasi (Layer 4 — Delivery) ───────────────────────
+// Menejer ovoz bilan mashq qiladi — Trainer ssenariy beradi, menejer javob aytadi,
+// Yandex STT matnga o'giradi, Gemini Flash baholaydi, Gemini Pro feedback beradi.
+model PracticeSession {
+  id             String   @id @default(cuid())
+  managerId      String
+  manager        Manager  @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  scenarioId     String // "obj-price-01" | "obj-time-02" | "soprano-need-01" | ...
+  personaId      String? // Persona Agent (Faza 6) keyinroq to'ldiradi
+  scenarioTitle  String
+  scenarioPrompt String   @db.Text // mijoz nima degan
+  userAudioUrl   String? // menejer yuklagan audio
+  userTranscript String   @db.Text // Yandex STT natijasi
+  evaluation     Json // {tone, speed, technique, content, score}
+  feedback       String   @db.Text // Gemini Pro feedback
+  attemptNumber  Int      @default(1)
+  createdAt      DateTime @default(now())
+
+  @@index([managerId, createdAt])
+}
+
+// ─── Feedback Agent natijasi (Layer 4 — Delivery) ──────────────────────
+// Menejer Coach javobiga 👍/👎 bosadi. Noto'g'ri maslahatlar CorrectionDataset
+// sifatida yig'iladi — keyinchalik promptni yaxshilash yoki fine-tune uchun.
+model CoachFeedback {
+  id                String    @id @default(cuid())
+  companyId         String
+  managerId         String?
+  chatSessionId     String? // agar suhbat ichidan bo'lsa
+  messageIndex      Int       @default(0) // javob tartib raqami
+  rating            String // "up" | "down"
+  reason            String?   @db.Text // ixtiyoriy sabab
+  transcriptContext String?   @db.Text // coach javobidagi kontekst
+  coachOutput       String    @db.Text // coach bergan markdown javob
+  reviewed          Boolean   @default(false)
+  reviewResult      String? // "approved" | "rejected" | "in_review"
+  reviewedAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([reviewed])
+  @@index([rating])
+}
+
+// ─── Validator Agent natijasi (Layer 2 — Quality) ────────────────────────
+// Analyzer (Gemini Pro) chiqargan xatolar ba'zan hallucinate bo'ladi.
+// Validator (Gemini Flash) har xato va criticalMoment'ni transkriptga solishtirib
+// confidenceScore (0-100) beradi. 70 dan past bo'lganlari Coach'ga yuborilmaydi.
+model CleanedAnalysis {
+  id              String   @id @default(cuid())
+  analysisId      String   @unique
+  analysis        Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  confidenceScore Int // umumiy tahlil ishonchliligi 0-100
+  cleanedErrors   Json // faqat confidence >= 70 bo'lgan xatolar
+  cleanedMoments  Json // faqat confidence >= 70 bo'lgan critical moments
+  evidenceQuotes  Json // har item uchun transkriptdan aniq iqtibos
+  rejectedItems   Json // Validator rad etgan narsalar (audit + debug uchun)
+  validatorModel  String   @default("gemini-2.5-flash")
+  validatedAt     DateTime @default(now())
+
+  @@index([analysisId])
+}
+
+model AmoCredential {
+  id           String   @id @default(cuid())
+  companyId    String   @unique
+  accessToken  String
+  refreshToken String
+  domain       String
+  expiresAt    DateTime
+  clientId     String   @default("")
+  clientSecret String   @default("")
+  redirectUri  String   @default("")
+  company      Company  @relation(fields: [companyId], references: [id])
+}
+
+model CriteriaCategory {
+  id          String     @id @default(cuid())
+  name        String
+  description String?
+  companyId   String
+  sortOrder   Int?       @default(0)
+  // EDIT-019 — Etap vazni (Sapronova jadvali bo'yicha):
+  // 15%/5-10%/10%/15%/15%/60%/100% — auditning weighted average score uchun.
+  // null = backward compatible (eski tahlilarda hisoblanmaydi).
+  weight      Float?
+  criteria    Criteria[]
+  company     Company    @relation(fields: [companyId], references: [id])
+}
+
+model Criteria {
+  id          String           @id @default(cuid())
+  name        String
+  description String
+  categoryId  String
+  weight      Int              @default(20)
+  sortOrder   Int?             @default(0)
+  category    CriteriaCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+}
+
+model SalesPlan {
+  id        String   @id @default(cuid())
+  companyId String
+  type      String // "daily" | "weekly" | "monthly"
+  target    Int // sotuv soni maqsadi
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, type])
+}
+
+// Har menejer uchun alohida sotuv plani.
+// type: "daily"|"weekly"|"monthly" — davr (Sotuv tab filteri bilan mos).
+// target: Company.salesPlanMode "count" bo'lsa sotuv soni,
+//         "amount" bo'lsa UZS summa.
+model ManagerSalesPlan {
+  id        String   @id @default(cuid())
+  managerId String
+  type      String
+  target    Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  manager   Manager  @relation(fields: [managerId], references: [id])
+
+  @@unique([managerId, type])
+  @@index([managerId])
+}
+
+// Mijoz profili — telefon raqam bo'yicha kompaniya ichida unikal.
+// Qo'ng'iroq tahlilidan keyin AI aniqlagan ma'lumotlar aggregate bo'ladi.
+// Bitrix'da yosh/jinsi/viloyat ko'pincha to'ldirilmagan — AI transkriptdan topadi.
+model Client {
+  id          String @id @default(cuid())
+  companyId   String
+  phoneNumber String // normalized ("998901234567" formatida)
+
+  // Asosiy ma'lumotlar (AI + Bitrix)
+  name          String?
+  age           Int?
+  gender        String? // "male" | "female"
+  region        String? // "Toshkent", "Samarqand" va h.k.
+  bitrixLeadIds Int[]   @default([]) // Bu mijozga tegishli Bitrix lead ID'lari
+
+  // Psixologik profil (AI dan aggregate)
+  interests        String[] @default([]) // ["CRM", "sotuv avtomatlashtirish"]
+  fears            String[] @default([]) // ["narx qimmat", "natija olmaslik"]
+  topQuestions     Json? // [{q: "...", count: N}]
+  topObjections    Json? // [{obj: "narx", count: N}]
+  decisionTimeDays Int? // o'rtacha qaror qabul qilish vaqti
+
+  // So'ngi CRM holati
+  pipelineId   Int?
+  pipelineName String?
+  sourceId     String?
+  sourceName   String?
+
+  lastCallAt    DateTime?
+  callsAnalyzed Int       @default(0)
+  firstSeenAt   DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, phoneNumber])
+  @@index([companyId, region])
+  @@index([companyId, gender])
+  @@index([companyId, pipelineId])
+  @@index([companyId, sourceId])
+}
+
+model ManagerSchedule {
+  id        String   @id @default(cuid())
+  managerId String
+  date      String // "2026-04-07" format
+  status    Int      @default(0) // 0=ish kuni, 1=dam kuni (sariq), 2=ishlamagan (qizil)
+  note      String?
+  createdAt DateTime @default(now())
+  manager   Manager  @relation(fields: [managerId], references: [id])
+
+  @@unique([managerId, date])
+}
+
+model ManagerTalkTarget {
+  id            String   @id @default(cuid())
+  companyId     String
+  dailyMinutes  Int      @default(180) // 3 soat default
+  workStartHour Int      @default(9) // Ish boshlash soati (09:00)
+  workEndHour   Int      @default(18) // Ish tugash soati (18:00)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  company       Company  @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId])
+}
+
+model PipelineStageMapping {
+  id           String   @id @default(cuid())
+  companyId    String
+  pipelineName String
+  stages       Json     @default("[]") // [{name: "...", type: "first_call" | "repeat" | "other"}]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  company      Company  @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, pipelineName])
+}
+
+model ChatSession {
+  id        String   @id @default(cuid())
+  companyId String
+  title     String   @default("Yangi suhbat")
+  managerId String?
+  messages  Json     @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id])
+}
+
+model Summary {
+  id         String    @id
+  companyId  String
+  type       String
+  periodFrom String
+  periodTo   String
+  status     String    @default("pending")
+  content    String?
+  createdAt  DateTime? @default(now()) @db.Timestamp(6)
+  Company    Company   @relation(fields: [companyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+// ============================================================
+// AI SALES COACH — Voice Exam Chat
+// ============================================================
+
+model ExamScenario {
+  id           String        @id @default(cuid())
+  companyId    String
+  code         String // "new_client" | "objection" | "hard" | "price" | "cancel"
+  name         String // "Yangi mijoz"
+  description  String
+  systemPrompt String // AI persona — mijoz qanday gapirsin
+  difficulty   String        @default("medium") // "easy" | "medium" | "hard"
+  icon         String        @default("👤")
+  category     String        @default("sotuv") // "sotuv" | "qayta"
+  isActive     Boolean       @default(true)
+  order        Int           @default(0)
+  createdAt    DateTime      @default(now())
+  company      Company       @relation(fields: [companyId], references: [id])
+  sessions     ExamSession[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+}
+
+model ExamSession {
+  id            String @id @default(cuid())
+  salespersonId String
+  companyId     String
+  scenarioId    String
+
+  // Suhbat
+  messages Json    @default("[]") // [{role, text, audioUrl, ts, ttsHash?}]
+  audioUrl String? // to'liq GCS yozuvi
+  duration Int     @default(0) // soniyalarda
+
+  // Mijoz personalizatsiya (sessiyani boshlashda tanlanadi)
+  clientAge    Int? // AI mijoz yoshi
+  clientGender String? // "male" | "female"
+  clientName   String? // AI mijoz ismi (sotuv stsenariylari uchun)
+
+  // Baholash (suhbat tugagach)
+  overallScore Int?
+  criteria     Json? // {mezon1: {score, comment}, ...}
+  errors       Json? // [{type, description, bookRef}]
+  winPoints    Json? // [{description, bookRef}]
+  coaching     Json? // [{mistake, advice, bookChapter, bookQuote}]
+  summary      String?
+
+  // Optimizatsiya trekingi
+  ttsCacheHits  Int     @default(0)
+  geminiCacheId String?
+
+  status      String    @default("active") // "active" | "completed" | "abandoned"
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  salesperson Manager      @relation(fields: [salespersonId], references: [id])
+  company     Company      @relation(fields: [companyId], references: [id])
+  scenario    ExamScenario @relation(fields: [scenarioId], references: [id])
+
+  @@index([salespersonId, completedAt])
+  @@index([companyId, status])
+  @@index([companyId, scenarioId])
+}
+
+// Imtihonning "Kompaniya testi" qismi — har urinish alohida row.
+// Suhbat (ExamSession) bilan parallel ishlaydi va alohida baholanadi.
+// Pass threshold: 85% (kod ichida const).
+model CompanyTestAttempt {
+  id           String    @id @default(cuid())
+  managerId    String
+  companyId    String
+  // 15 ta savol snapshot — har savol: {q, options[4], correctIdx, explanation, topic?}
+  questions    Json
+  // orderIdxs[i] = pool ichidagi savol indeksi (15 ta uzunlik)
+  // optionsOrder[i] = shu savolning shuffled options indekslari ([0..3] permutatsiyasi)
+  orderIdxs    Json
+  optionsOrder Json
+  // submitdan keyin to'ldiriladi
+  answers      Json? // [shuffled option idx] (15 ta)
+  score        Int? // 0-100
+  passed       Boolean   @default(false)
+  // [{correct: bool, originalIdx: number, correctIdx: number, explanation: string}] — submitdan so'ng
+  perQuestion  Json?
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  manager Manager @relation(fields: [managerId], references: [id])
+
+  @@index([managerId, completedAt])
+  @@index([companyId, completedAt])
+}
+
+model TtsCache {
+  id         String   @id @default(cuid())
+  textHash   String   @unique // sha256(text + voice)
+  text       String // original matn (debug uchun)
+  voice      String   @default("alena") // yandex voice id
+  gcsPath    String // gs://bucket/tts-cache/{hash}.mp3
+  hitCount   Int      @default(0)
+  bytes      Int      @default(0)
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  @@index([textHash])
+}
+
+model FeaturePermission {
+  id        String   @id @default(cuid())
+  companyId String
+  feature   String // "exam_chat" | "leaderboard" | "progress" | "manager_dashboard"
+  role      String // "sotuvchi" | "manager" | "admin"
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, feature, role])
+  @@index([companyId, feature])
+}
+
+model SalespersonStats {
+  id            String @id @default(cuid())
+  salespersonId String @unique
+  companyId     String
+
+  totalExams     Int       @default(0)
+  completedExams Int       @default(0)
+  averageScore   Float     @default(0)
+  bestScore      Int       @default(0)
+  streak         Int       @default(0) // ketma-ket kunlar
+  lastExamAt     DateTime?
+
+  weakCriteria   Json? // [{name, avgScore}]
+  strongCriteria Json?
+  weeklyScores   Json? // [{week: "2026-W14", avg, count}]
+  scenarioStats  Json? // {scenario_code: {count, avg}}
+
+  updatedAt DateTime @updatedAt
+
+  salesperson Manager @relation(fields: [salespersonId], references: [id])
+  company     Company @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, averageScore])
+}
+
+// ─── Bitrix CRM Leadlari ────────────────────────────────────────────────
+// Lead → (CONVERTED status) → Deal (Сделка). Kval lid = CONVERTED.
+model Lead {
+  id                   String   @id @default(cuid())
+  companyId            String
+  bitrixLeadId         Int // Bitrix lead ID
+  title                String?
+  statusId             String? // NEW, IN_PROCESS, CONVERTED, JUNK, ...
+  statusName           String?
+  sourceId             String?
+  opportunity          Float    @default(0)
+  responsibleManagerId String?
+  bitrixUserId         String? // Xom Bitrix user id
+  dateCreate           DateTime
+  isConverted          Boolean  @default(false) // STATUS_ID === 'CONVERTED'
+  rejectReasonId       String?
+  rejectReasonName     String?
+  syncedAt             DateTime @default(now()) @updatedAt
+
+  company Company  @relation(fields: [companyId], references: [id])
+  manager Manager? @relation(fields: [responsibleManagerId], references: [id])
+
+  @@unique([companyId, bitrixLeadId])
+  @@index([companyId, dateCreate])
+  @@index([companyId, isConverted, dateCreate])
+  @@index([companyId, responsibleManagerId])
+}
+
+// ─── Sotuv tahlili uchun AmoCRM leadlari (audio fayldan mustaqil) ───────────
+// Sotuv sahifasi uchun DB source: har unikal AmoCRM lid alohida qator.
+model SalesLead {
+  id                   String    @id @default(cuid())
+  companyId            String
+  leadId               Int // AmoCRM lid raqami
+  pipelineId           Int?
+  pipelineName         String?
+  statusId             Int?
+  statusName           String?
+  semanticId           String? // Bitrix STAGE_SEMANTIC_ID: S=won, F=failed/rad, P=jarayonda
+  price                Float     @default(0)
+  responsibleManagerId String? // Internal manager.id (AmoCRM responsible_user_id orqali mapped)
+  amocrmUserId         String? // Xom AmoCRM responsible_user_id
+  leadCreatedAt        DateTime // AmoCRM created_at
+  closedAt             DateTime? // AmoCRM closed_at — status 142 ga o'tgan vaqt
+  isSale               Boolean   @default(false)
+  originalLeadId       Int? // Bitrix LEAD_ID — deal qaysi liddan yaratilgan (Lead.bitrixLeadId ga mos)
+  // AmoCRM tags — comma-separated (masalan: "Instagram, Taklif, Telegram")
+  // Sales page Source filtrida ishlatiladi.
+  leadTags             String?
+  // AmoCRM custom field — "Дата платежа" (to'lov sanasi). Company.salePaymentFieldId
+  // orqali olinadi. Agar to'ldirilgan bo'lsa, sotuvlar shu sana bo'yicha
+  // hisoblanadi (closedAt o'rniga). Bo'sh bo'lsa, closedAt ishlatiladi.
+  paymentDate          DateTime?
+  // AmoCRM custom field — "Kelishilgan to'lov sanasi". Mijoz va'da bergan to'lov kuni
+  agreedPaymentDate    DateTime?
+  // Qisman to'lov bayrog'i — mijoz dastlabki summa to'lagan, lekin to'liq emas
+  isPartialPayment     Boolean   @default(false)
+  // AmoCRM birinchi contactdan olingan telefon va ism. Lid kartochkalarida
+  // ko'rsatish uchun (qo'ng'iroq yoziluvi bo'lmasa ham).
+  contactPhone         String?
+  contactName          String?
+  syncedAt             DateTime  @default(now()) @updatedAt
+
+  company Company  @relation(fields: [companyId], references: [id])
+  manager Manager? @relation(fields: [responsibleManagerId], references: [id])
+
+  @@unique([companyId, leadId])
+  @@index([companyId, leadCreatedAt])
+  @@index([companyId, isSale, closedAt])
+  @@index([companyId, responsibleManagerId])
+  @@index([companyId, originalLeadId])
+}
+
+// AmoCRM webhook orqali olingan tasklar — getSalesTaskStats / getSalesTaskList
+// shu jadval orqali ishlaydi (server IP block sababli /api/v4/tasks ishlamaydi).
+model AmoTask {
+  id                   String    @id @default(cuid())
+  companyId            String
+  taskId               Int // AmoCRM task.id
+  text                 String?
+  taskTypeId           Int?
+  responsibleUserId    String? // raw AmoCRM responsible_user_id
+  responsibleManagerId String? // mapped to local manager.id (amo_<userId>)
+  entityId             Int? // qaysi lid/kontaktga tegishli
+  entityType           String? // "leads" | "contacts" | "companies"
+  completeTill         DateTime? // qachon bajarilishi kerak (deadline)
+  isCompleted          Boolean   @default(false)
+  createdAt            DateTime // AmoCRM created_at
+  updatedAt            DateTime // AmoCRM updated_at
+  syncedAt             DateTime  @default(now()) @updatedAt
+
+  @@unique([companyId, taskId])
+  @@index([companyId, isCompleted, completeTill])
+  @@index([companyId, responsibleManagerId])
+  @@index([companyId, entityId])
+}
+
+model Scenario {
+  id          String   @id @default(cuid())
+  companyId   String
+  category    String // "presale" | "qayta" | "sotuv" | "aftersale"
+  title       String
+  sections    Json // ScenarioSection[]: {id, title, managerScript, branches?, note?}
+  generatedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  isEdited    Boolean  @default(false)
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, category])
+  @@index([companyId])
+}
+
+// ─── DARSLIKLAR (Courses → Modules → Lessons) ────────────────────────────
+model Course {
+  id          String             @id @default(cuid())
+  companyId   String
+  title       String
+  description String?            @db.Text
+  sortOrder   Int                @default(0)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  modules     LessonModule[]
+  assignments CourseAssignment[]
+  company     Company            @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+}
+
+model CourseAssignment {
+  id           String    @id @default(cuid())
+  courseId     String
+  managerId    String
+  assignedById String?
+  assignedAt   DateTime  @default(now())
+  dueDate      DateTime?
+
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  manager Manager @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, managerId])
+  @@index([managerId])
+}
+
+model LessonModule {
+  id          String   @id @default(cuid())
+  companyId   String
+  courseId    String?
+  title       String
+  description String?  @db.Text
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company            @relation(fields: [companyId], references: [id])
+  course      Course?            @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  lessons     Lesson[]
+  assignments ModuleAssignment[]
+
+  @@index([companyId, sortOrder])
+  @@index([courseId, sortOrder])
+}
+
+model ModuleAssignment {
+  id           String    @id @default(cuid())
+  moduleId     String
+  managerId    String
+  assignedById String
+  assignedAt   DateTime  @default(now())
+  dueDate      DateTime?
+
+  module  LessonModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  manager Manager      @relation(fields: [managerId], references: [id])
+
+  @@unique([moduleId, managerId])
+  @@index([managerId])
+  @@index([moduleId])
+}
+
+model Lesson {
+  id                String   @id @default(cuid())
+  companyId         String
+  moduleId          String?
+  title             String
+  description       String?  @db.Text
+  videoUrl          String
+  videoDurationSec  Int      @default(0)
+  videoSizeBytes    BigInt   @default(0)
+  transcription     String?  @db.Text
+  transcriptionJson Json?
+  testQuestions     Json?
+  testPassScore     Int      @default(85)
+  aiSystemPrompt    String?  @db.Text
+  aiKeyTopics       Json?
+  status            String   @default("processing")
+  processingError   String?  @db.Text
+  sttOperationId    String?
+  sttAudioKey       String?
+  sortOrder         Int      @default(0)
+  createdById       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company     Company            @relation(fields: [companyId], references: [id])
+  module      LessonModule?      @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  assignments LessonAssignment[]
+  progress    LessonProgress[]
+
+  @@index([companyId, sortOrder])
+  @@index([companyId, status])
+  @@index([moduleId, sortOrder])
+}
+
+model LessonAssignment {
+  id           String    @id @default(cuid())
+  lessonId     String
+  managerId    String
+  assignedById String
+  assignedAt   DateTime  @default(now())
+  dueDate      DateTime?
+
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  manager Manager @relation(fields: [managerId], references: [id])
+
+  @@unique([lessonId, managerId])
+  @@index([managerId])
+}
+
+model LessonProgress {
+  id        String @id @default(cuid())
+  lessonId  String
+  managerId String
+
+  videoWatchedSec  Int       @default(0)
+  videoMaxSec      Int       @default(0)
+  videoCompleted   Boolean   @default(false)
+  videoCompletedAt DateTime?
+
+  testAttempts  Json      @default("[]")
+  testBestScore Float?
+  testPassed    Boolean   @default(false)
+  testPassedAt  DateTime?
+
+  aiMessages    Json      @default("[]")
+  aiStatus      String    @default("not_started")
+  aiScore       Float?
+  aiFeedback    String?   @db.Text
+  aiStrengths   Json?
+  aiWeaknesses  Json?
+  aiCompletedAt DateTime?
+
+  finalScore  Float?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  manager Manager @relation(fields: [managerId], references: [id])
+
+  @@unique([lessonId, managerId])
+  @@index([managerId, completedAt])
+}
+
+// ─── Permission (super admin manager rol overrides) ─────────────────────
+model Permission {
+  id        String   @id @default(cuid())
+  managerId String
+  pageKey   String
+  actionKey String?
+  allowed   Boolean
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  manager Manager @relation(fields: [managerId], references: [id], onDelete: Cascade)
+
+  @@unique([managerId, pageKey, actionKey])
+  @@index([managerId])
+}
+
+// Kompaniya darajasidagi rol ruxsatlari (Umumiy).
+// Har kompaniya o'zining manager va rop default'larini sozlay oladi.
+// `Permission` (per-user) bu ustidan override qiladi.
+model RolePermission {
+  id        String   @id @default(cuid())
+  companyId String
+  role      String // "manager" | "rop" | "boss"
+  pageKey   String
+  actionKey String?
+  allowed   Boolean
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, role, pageKey, actionKey])
+  @@index([companyId, role])
+}
+
+// ─── Customer Development (Custdev) ──────────────────────────────────────
+model Custdev {
+  id          String   @id @default(cuid())
+  companyId   String
+  title       String
+  description String?  @db.Text
+  aiSummary   String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company    Company            @relation(fields: [companyId], references: [id])
+  questions  CustdevQuestion[]
+  interviews CustdevInterview[]
+
+  @@index([companyId])
+}
+
+model CustdevQuestion {
+  id        String  @id @default(cuid())
+  custdevId String
+  text      String  @db.Text
+  section   String?
+  sortOrder Int     @default(0)
+
+  custdev Custdev         @relation(fields: [custdevId], references: [id], onDelete: Cascade)
+  answers CustdevAnswer[]
+
+  @@index([custdevId])
+}
+
+model CustdevInterview {
+  id            String   @id @default(cuid())
+  custdevId     String
+  audioUrl      String
+  audioKey      String?
+  transcription String?  @db.Text
+  durationSec   Int?
+  status        String   @default("pending")
+  aiSummary     String?  @db.Text
+  errorMessage  String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  custdev Custdev         @relation(fields: [custdevId], references: [id], onDelete: Cascade)
+  answers CustdevAnswer[]
+
+  @@index([custdevId])
+}
+
+model CustdevAnswer {
+  id          String @id @default(cuid())
+  questionId  String
+  interviewId String
+  answer      String @db.Text
+  timestamp   Int?
+
+  question  CustdevQuestion  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  interview CustdevInterview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, interviewId])
+  @@index([interviewId])
+}
+
+model CompanyDocument {
+  id           String   @id @default(cuid())
+  companyId    String
+  filename     String
+  fileType     String // pdf | md | txt | pptx | youtube | video
+  content      String   @db.Text
+  size         Int      @default(0)
+  // AI tomonidan generatsiya qilingan o'qish hisoboti
+  summary      String?  @db.Text // qisqa xulosa
+  topics       Json? // asosiy mavzular
+  keyPoints    Json? // asosiy fikrlar
+  applications Json? // qanday qo'llash (sotuv/biznes amalda)
+  conclusion   String?  @db.Text // yakuniy/uzun xulosa (kitob review uslubida)
+  reportStatus String   @default("pending") // pending | done | error
+  createdAt    DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([companyId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WorkSession — sotuvchining "/keldim" → "/ketdim" sessiyasi (EDIT-010).
+// Toshkent timezone (UTC+5) bo'yicha kunlik ish vaqti hisoblanadi.
+// `checkOut` null bo'lsa — sotuvchi hali ketmagan (aktiv smena).
+// `totalMinutes` checkOut bo'lganda hisoblanib yoziladi (UI uchun keshlangan).
+// Norm: 7:30 (450 minut) — bu DB'da emas, kod tomonida tekshiriladi.
+// ─────────────────────────────────────────────────────────────────────────────
+model WorkSession {
+  id           String    @id @default(cuid())
+  managerId    String
+  // Sotuvchi /keldim bosgan vaqt (UTC saqlanadi, UI Toshkent ko'rsatadi).
+  checkIn      DateTime
+  // /ketdim bosgan vaqt — null bo'lsa smena hali yopilmagan.
+  checkOut     DateTime?
+  // Hisoblangan ish vaqti (minutlarda) — checkOut bo'lganda yoziladi.
+  totalMinutes Int?
+  // /keldim / /ketdim manbai: "telegram" | "manual" (admin)
+  source       String    @default("telegram")
+  // Admin tomonidan qo'lda kiritilgan eslatma yoki tushuntirish.
+  note         String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  manager Manager @relation(fields: [managerId], references: [id])
+
+  @@index([managerId, checkIn])
+  @@index([checkIn])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-014 — Jarima tizimi (kech qolish va kelmaslik uchun)
+// Har kompaniya o'z jarima qoidalarini sozlaydi.
+// `workStartTime` — norm ish boshlash vaqti (Toshkent timezone HH:MM).
+// `delayThresholdMin` — bu minutdan ortiq kechikkanda jarima boshlanadi
+//   (masalan, 15 min'gacha "yumshoq" kechikish — jarimasiz).
+// `ratePerMin` — har kechikkan minut uchun so'm.
+// `absenceFee` — umuman kelmagan kun uchun fiks jarima (null bo'lsa o'chirilgan).
+// `isActive` — false bo'lsa, cron jarima hisoblamaydi.
+// ─────────────────────────────────────────────────────────────────────────────
+model JarimaRule {
+  id                String   @id @default(cuid())
+  companyId         String   @unique
+  // Bu minutdan ortiq kechiksa jarima boshlanadi (grace period).
+  delayThresholdMin Int      @default(15)
+  // Har kechikkan minutga jarima so'mda.
+  ratePerMin        Int      @default(5000)
+  // Kelmagan kun uchun fiks jarima so'mda (null bo'lsa o'chirilgan).
+  absenceFee        Int?     @default(50000)
+  // Norm — ishga kelish vaqti (Toshkent timezone, HH:MM format).
+  workStartTime     String   @default("09:00")
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-014 — Kunlik jarima yozuvi.
+// `date` — kalendar kun (Toshkent kunining boshi — 00:00 UTC+5 = 19:00 UTC).
+// `delayMin` — null bo'lsa umuman kelmagan; aks holda kechikkan minutlar soni
+//   (workStartTime'dan keyin birinchi check-in vaqti).
+// `amount` — jarima miqdori so'mda (delayMin * ratePerMin yoki absenceFee).
+// `reason` — UI'da ko'rsatish uchun matnli sabab.
+// `paid` — admin to'langan deb belgilashi mumkin.
+// Unique constraint (managerId, date) — bir kunda bir yozuv.
+// ─────────────────────────────────────────────────────────────────────────────
+model JarimaRecord {
+  id        String    @id @default(cuid())
+  managerId String
+  date      DateTime
+  // null = umuman kelmagan; aks holda kechikkan minutlar (0+).
+  delayMin  Int?
+  // Jarima miqdori so'mda.
+  amount    Int
+  // UI uchun matnli sabab: "30 min kech" yoki "Kelmagan".
+  reason    String?
+  paid      Boolean   @default(false)
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  manager Manager @relation(fields: [managerId], references: [id])
+
+  @@unique([managerId, date])
+  @@index([managerId])
+  @@index([date])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-021 — Audit Template (sozlanadigan checklist).
+// Har kompaniya o'z audit checklist'ini saqlay oladi va keyinroq mavjud
+// CriteriaCategory + Criteria'larga "apply" qilish mumkin.
+// `criteria` JSON shakli:
+//   [
+//     {
+//       name: string,         // etap nomi (CriteriaCategory.name)
+//       description?: string, // etap tavsifi
+//       weight?: number,      // etap vazni (0-100)
+//       sortOrder?: number,   // tartib raqami
+//       criteria?: [          // ichki mezonlar (Criteria)
+//         { name: string, description?: string, weight?: number }
+//       ]
+//     }
+//   ]
+// `isDefault` — kompaniya uchun standart template (1 ta bo'lishi mumkin).
+// `isActive` — soft-delete (false bo'lsa, listdan yashiriladi).
+// ─────────────────────────────────────────────────────────────────────────────
+model AuditTemplate {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  isDefault   Boolean  @default(false)
+  criteria    Json // [{ name, weight, description?, sortOrder, criteria: [{name, weight}] }]
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-005 — FilterPreset: saqlanadigan filter to'plamlari (self-filter)
+//
+// Foydalanuvchi har sahifada filter sozlamalarini saqlay oladi (masalan
+// "40-potok bugungi formada kelganlar"). `criteria` JSON istalgan filter
+// kombinatsiyasini saqlaydi: pipelineIds, sourceIds, managerIds, dateRange,
+// va h.k. Frontend shu JSON'ni yuklab, filter state'ga qo'llaydi.
+//
+// userId:
+//   - Agar `userRole === "manager"` → managerId (Manager.id)
+//   - Agar `userRole === "company"` (admin) → null. Bunday holda preset
+//     kompaniya-darajasidagi shaxsiy preset hisoblanadi (companyId orqali).
+// isShared:
+//   - true bo'lsa, boshqa user'lar ham shu preset'ni ko'rishi mumkin
+//     (faqat admin (`userRole === "company"`) shared qila oladi).
+// pageContext: qaysi sahifa uchun yaratilgan ("sales", "dashboard", "leads",
+// "audit", "audio" va h.k.) — bir sahifaning preset'lari boshqa sahifada
+// ko'rinmasligi uchun ishlatiladi.
+// ─────────────────────────────────────────────────────────────────────────────
+model FilterPreset {
+  id          String   @id @default(cuid())
+  companyId   String
+  userId      String? // Manager.id yoki null (company/admin)
+  name        String
+  pageContext String // "sales" | "dashboard" | "leads" | "audit" | "audio"
+  criteria    Json // { pipelineIds?, sourceIds?, managerIds?, dateFrom?, dateTo?, ... }
+  isShared    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, pageContext])
+  @@index([userId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-022 — KPI Rule (tier-based foiz).
+// Har kompaniya o'z KPI bosqichli foiz qoidalarini saqlaydi.
+// Misol:
+//   Tier 1: 0 — 200,000,000 → 3%
+//   Tier 2: 200,000,000 — 500,000,000 → 4%
+//   Tier 3: 500,000,000 — null (cap yo'q) → 5%
+// Menejer umumiy tushirgan summasi qaysi diapazonga tushsa, shu tier foizi
+// ishlatiladi. `minAmount` inclusive, `maxAmount` exclusive (null = no cap).
+// Sotuv summalari UZS (so'm) — BigInt bilan saqlanadi (10^9+ qiymatlar mumkin).
+// ─────────────────────────────────────────────────────────────────────────────
+model KpiRule {
+  id         String   @id @default(cuid())
+  companyId  String
+  // Tier nomi (admin UI'da ko'rsatish uchun): "Tier 1", "Bronza", va h.k.
+  tierName   String
+  // Diapazon boshlanishi (inclusive) — UZS so'mda.
+  minAmount  BigInt
+  // Diapazon tugashi (exclusive) — null = cap yo'q.
+  maxAmount  BigInt?
+  // KPI foizi (0-100). 3.0 = 3%.
+  percentage Float
+  // Admin UI'da tartiblash uchun.
+  sortOrder  Int      @default(0)
+  // Soft-disable — false bo'lsa, KPI hisobida ishlatilmaydi.
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  company    Company  @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, sortOrder])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-024 — KPI Plan (summa bo'yicha reja).
+// `managerId` null bo'lsa — kompaniya umumiy plani; aks holda per-menejer plan.
+// `periodType`: "monthly" | "quarterly" | "yearly".
+// `periodStart`/`periodEnd` — aniq sanalar; UI shu davr ichida sotgan summani
+// `targetAmount` bilan taqqoslab progress bar ko'rsatadi.
+// Bir vaqtning o'zida bir menejer (yoki kompaniya) uchun bir nechta aktiv plan
+// bo'lishi mumkin (overlapping davrlar uchun). DB constraint qo'yilmaydi —
+// historical plan'lar saqlanadi.
+// ─────────────────────────────────────────────────────────────────────────────
+model KpiPlan {
+  id           String   @id @default(cuid())
+  companyId    String
+  // null = kompaniya bo'yicha jami plan; aks holda shu menejer plani.
+  managerId    String?
+  // "monthly" | "quarterly" | "yearly"
+  periodType   String
+  periodStart  DateTime
+  periodEnd    DateTime
+  // Maqsad summasi UZS (so'm). BigInt — 10^9+ qiymatlar uchun.
+  targetAmount BigInt
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company Company  @relation(fields: [companyId], references: [id])
+  manager Manager? @relation(fields: [managerId], references: [id])
+
+  @@index([companyId, periodStart])
+  @@index([managerId])
+}
+
+// ─── EDIT-033 — Haftalik Smart Playlist snapshot ─────────────────────────
+// Har yakshanba 22:00 Toshkent vaqtida `generateWeeklyPlaylists` 8 kategoriya
+// bo'yicha eng yaxshi audio'larni yig'adi va shu jadvalda saqlaydi. Frontend
+// `/playlists` sahifasida hafta-picker orqali shu snapshot'lar ko'rsatiladi.
+//
+// Kategoriyalar (`category` qiymatlari):
+//   best_call            — eng yuqori overallScore audio
+//   best_hot_lead        — leadHeatScore yuqori + score yaxshi
+//   best_objection_win   — objections.length > 0 va isSale=true
+//   open_ending_best     — requiresFollowup=true va score yaxshi
+//   won_week             — bu hafta SalesLead.isSale=true
+//   lost_week            — bu hafta SalesLead.isSale=false, score past
+//   best_seller_week     — eng ko'p to'liq sotuv qilgan menejerning audio'lari
+//   weakest_seller_week  — bu hafta eng past performance ko'rsatgan menejer
+model SmartPlaylist {
+  id        String   @id @default(cuid())
+  companyId String
+  // Haftaning dushanba 00:00 (Toshkent). `@@unique` bilan birga generatsiya
+  // davomida idempotency'ni ta'minlaydi.
+  weekStart DateTime @db.Date
+  category  String
+  // Top 5-10 audioFile.id (JSON array). Ordering — eng yaxshidan past tomon.
+  audioIds  String[] @default([])
+  // Qisqa izoh (masalan: "Eng yaxshi sotuvchi: Setora Sodiqjonova — 6 to'liq sotuv")
+  rationale String?  @db.Text
+  // Qo'shimcha context (masalan g'olib menejer ID, score range). Awards page bilan bog'lash uchun.
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, weekStart, category])
+  @@index([companyId, weekStart])
+}
+
+// ─── EDIT-034 — Haftalik Voice Award ─────────────────────────────────────
+// Yakshanba 22:00 generatsiya — per kategoriya bitta g'olib. Telegram orqali
+// e'lon qilinadi (`weekly-reports.ts → sendWeeklyAwards`).
+//
+// Kategoriyalar (`category` qiymatlari):
+//   best_seller          — eng ko'p to'liq sotuv qilgan menejer
+//   best_call            — eng yuqori audit score audio (manager + audio)
+//   biggest_growth       — o'tgan haftaga nisbatan eng katta o'sish
+//   best_objection       — e'tirozdan keyin sotuvni yopgan menejer
+//   weakest_seller       — bu hafta eng past performance (motivatsiya uchun)
+model WeeklyAward {
+  id        String   @id @default(cuid())
+  companyId String
+  weekStart DateTime @db.Date
+  category  String
+  // G'olib menejer (best_seller, biggest_growth, weakest_seller, best_objection).
+  managerId String?
+  // G'olib audio (best_call — manager + ushbu audio fayl).
+  audioId   String?
+  // Asoslash matni — Telegram'da yuboriladigan ibora ("6 ta to'liq sotuv, 4 mln so'm")
+  rationale String?  @db.Text
+  // Sonli ko'rsatkichlar (score, salesCount, growthPercent, va h.k.)
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  company Company  @relation(fields: [companyId], references: [id])
+  manager Manager? @relation(fields: [managerId], references: [id])
+
+  @@unique([companyId, weekStart, category])
+  @@index([companyId, weekStart])
+}
+
+// ─── EDIT-035 — Training mode (Test sotuvchi) ────────────────────────────
+// "Yangi menejerni ishga olishdan oldin trening qiluvchi rejim".
+// Mijoz: "Bunaqa sotuvchi yo'q-ku, biz kursaklarga (training mode) kiramiz".
+//
+// Sotuvchi (yoki nomzod) virtual ssenariy bo'yicha audio yuklab, audit qiladi.
+// Real mijoz emas, lekin amaliy mashq — audit natijasi `feedback` ga yoziladi,
+// `score` 0..100 oraliqda.
+model TrainingSession {
+  id           String    @id @default(cuid())
+  managerId    String
+  companyId    String
+  // Ssenariy nomi: "Cold call", "Objection handling", "Narx e'lon qilingandan keyin", ...
+  scenarioName String
+  // Ssenariy turi (filter/grup uchun). Misol: "cold_call" | "objection" | "price" | "callback"
+  scenarioCode String?
+  // Trening audio (agar yuklangan bo'lsa) — odatda mock yoki o'zi yozgan audio
+  audioId      String?
+  // Audit natijasi (Claude xulosasi). Markdown matn.
+  feedback     String?   @db.Text
+  // Umumiy ball (0..100). NULL = hali baholanmagan / in_progress.
+  score        Float?
+  // Status: "in_progress" | "completed" | "abandoned"
+  status       String    @default("in_progress")
+  // Topshiriq matni / qisqacha ko'rsatma (admin yozgan)
+  brief        String?   @db.Text
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  manager Manager @relation(fields: [managerId], references: [id])
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@index([managerId])
+  @@index([companyId, status])
+  @@index([companyId, startedAt])
+}
+
+// ─── EDIT-037 — Knowledge Base (Darsliklar) ──────────────────────────────
+// Sotuvchi bankga borishidan oldin o'qib chiqishi uchun maqolalar.
+// Mavzular: "moliya" (moliyaviy ma'lumot), "sud_kassi", "kurs" (kurs tafsiloti),
+// "umumiy" (boshqa).
+//
+// Audit xulosalari ham shu yerga saqlanishi mumkin (`category = "audit_insight"`
+// va `tags` bo'yicha tegishli mavzular).
+model KnowledgeArticle {
+  id              String   @id @default(cuid())
+  companyId       String
+  title           String
+  // "moliya" | "sud_kassi" | "kurs" | "umumiy" | "audit_insight"
+  category        String
+  // Markdown formatdagi to'liq matn
+  content         String   @db.Text
+  // Qidiruv va filter uchun teglar (masalan: ["chegirma", "narx", "kurs"])
+  tags            String[] @default([])
+  // Sotuvchilarga ko'rinadi (false bo'lsa, faqat admin ko'radi)
+  isPublished     Boolean  @default(true)
+  // Audit xulosalaridan kelgan bo'lsa — manba audio id
+  sourceAudioId   String?
+  // Maqolani yozgan menejer (admin / ROP). NULL = avto/audit'dan kelgan
+  authorManagerId String?
+  // Ko'rilganlar soni (analytics)
+  viewCount       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company Company  @relation(fields: [companyId], references: [id])
+  author  Manager? @relation("KnowledgeAuthor", fields: [authorManagerId], references: [id])
+
+  @@index([companyId, category])
+  @@index([companyId, isPublished])
+  @@index([companyId, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-032 — Lead Assignment History (Cross-potok Lead Journey)
+//
+// Bitta lid bir potokda kelyapti, boshqa potokda boshqa sotuvchi ishlayapti.
+// Akkaunt ko'chirilsa ham ma'lumot yo'qolmasligi uchun har bir tayinlash
+// tarixi shu yerda saqlanadi.
+//
+// Lid timeline ko'rsatish: kim qachon qaysi natija bilan ishladi (Madina misol).
+// Misol:
+//   1) 2026-01-05 — Manager A (40-potok, Webinar) → "in_progress"
+//   2) 2026-01-15 — Manager B (40-potok, Webinar) → "transferred" (boshqa potokga)
+//   3) 2026-01-15 — Manager C (50-potok, VSL)     → "won" (2026-02-01)
+//
+// Datasource: AmoCRM/Bitrix sync vaqtida `responsible_user_id` o'zgarganda yangi
+// LeadAssignment yoziladi. Yoki adminning qo'lda re-assign'i orqali
+// (`POST /api/leads/:id/reassign`).
+// ─────────────────────────────────────────────────────────────────────────────
+model LeadAssignment {
+  id           String    @id @default(cuid())
+  // Bitrix Lead (Lead.id) yoki AmoCRM SalesLead (SalesLead.id) ga ishora.
+  // Ikkalasidan biri to'ldiriladi (ikkala CRM ishlatilishi mumkin).
+  leadId       String?
+  salesLeadId  String?
+  managerId    String
+  // Qaysi voronkada (potokda) ishlangan. Bitrix LEAD_SOURCE yoki AmoCRM pipeline_id.
+  pipelineId   Int?
+  pipelineName String?
+  assignedAt   DateTime  @default(now())
+  // Tayinlash tugagan vaqt — null bo'lsa hali aktiv.
+  unassignedAt DateTime?
+  // Sabab — "Auto re-assign", "Manual", "CRM webhook", "Stage switch"
+  reason       String?
+  // Yakuniy natija — "won" | "lost" | "transferred" | "in_progress"
+  resultStatus String?
+  // Bu sotuvchi davrida bo'lgan asosiy summary (oxirgi qo'ng'iroq xulosasi)
+  note         String?   @db.Text
+  companyId    String
+
+  manager Manager @relation("LeadAssignmentManager", fields: [managerId], references: [id])
+  company Company @relation("LeadAssignmentCompany", fields: [companyId], references: [id])
+
+  @@index([leadId])
+  @@index([salesLeadId])
+  @@index([managerId])
+  @@index([companyId, assignedAt])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-038 — Konsultant Tarif (online kurs tarifi).
+//
+// "Anvarga chiqar ekanda, tarifni o'rnatamiz" — admin yangi tarif qo'shadi va
+// sotuvchilarga tavsiya qilish uchun ishlatadi. Misol Vision School:
+//   - "Konsultant 2 oy" — 2,200,000 so'm, 2 oy davom etadi, bugun ro'yxatdan
+//     o'tsangiz 100% chegirma (skidka, 0 so'm)
+//   - "VIP 6 oy" — 6,500,000 so'm, 6 oy davom etadi, 3-oydan boshlab
+//     daromadli ish boshlash mumkin
+//
+// `basePrice` — UZS so'mda (BigInt — chunki 10^9 va undan katta summalar).
+// `monthCount` — kurs uzunligi.
+// `startMonth` — "3 oy ichidan boshlab danniy yechish" — qaysi oydan trayek
+//   boshlanadi (default 1 — birinchi oydan).
+// `discounts` — JSON array:
+//   [
+//     { name: "Bugungi ro'yxatdan o'tish", type: "percent", value: 100,
+//       condition: "register_today" },
+//     { name: "Sentabr aksiyasi", type: "fixed", value: 500000,
+//       condition: "period:2026-09-01..2026-09-30" },
+//   ]
+// `smsEnabled` — SMS notification yuborilsinmi (chegirma yoki muddat
+//   tugashidan oldin ogohlantirish). "SMS yetib boradimi?" so'roviga javob:
+//   smsEnabled=true bo'lsa, scheduler kunlik tarifni tekshirib SMS yuborib
+//   turadi (hozir hook joyini qoldiramiz, implementation keyingi Sprintga).
+// `isActive` — soft-disable. False bo'lsa, sotuvchi ro'yxatida ko'rinmaydi.
+// ─────────────────────────────────────────────────────────────────────────────
+model CourseTariff {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String // "Konsultant 2 oy", "VIP 6 oy"
+  description String?  @db.Text
+  // Asosiy narx UZS so'mda. BigInt — 2,200,000 dan 100,000,000 gacha qiymatlar.
+  basePrice   BigInt
+  // Kurs davomiyligi (oylarda).
+  monthCount  Int      @default(1)
+  // "Danniy yechish" — qaysi oydan boshlab kurs faol bo'ladi (default 1).
+  startMonth  Int      @default(1)
+  // Chegirmalar — JSON array (yuqorida tavsifi).
+  // [{ name, type: "percent" | "fixed", value, condition? }]
+  discounts   Json?
+  // SMS notification yoqilganmi (chegirma/muddat tugashi haqida).
+  smsEnabled  Boolean  @default(true)
+  // Sotuvchi ushbu tarifda admin tavsiyalari berishi mumkinmi.
+  isActive    Boolean  @default(true)
+  // Admin UI'da tartiblash uchun.
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, isActive])
+  @@index([companyId, sortOrder])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-039 — Kompaniya ofis viloyatlari (Geo-suggestion uchun).
+//
+// "Ofisimiz Toshkentda" yoki onlayn taklif logikasi.
+// Mijoz Toshkent / Samarqand / Navoiy viloyatida bo'lsa, kompaniyaning
+// shu viloyatda ofisi bormi tekshiriladi va shunga qarab taklif beriladi:
+//   - Mos viloyat: "Ofisimizga keling, masjid 1-qavatida"
+//   - Mos emas viloyat: "Onlayn kurs taklif qilamiz"
+//
+// Bitta kompaniya bir necha viloyatda ofis ochishi mumkin (Toshkent + Samarqand).
+// `region` qiymati `Client.region` bilan mos: "Toshkent", "Samarqand", "Navoiy"
+// va h.k. — clients.controller.ts'dagi LABEL_RULES sinonim guruhlari bilan.
+//
+// `offerType` — agar mijoz shu viloyatdan bo'lsa qanday taklif berish:
+//   - "office_visit" — Ofisimizga keling (default)
+//   - "online_only" — Faqat onlayn (lekin shu viloyatda obuna bor)
+//   - "both" — Onlayn yoki ofis tanlovi mavjud
+// ─────────────────────────────────────────────────────────────────────────────
+model OfficeRegion {
+  id        String   @id @default(cuid())
+  companyId String
+  region    String // "Toshkent", "Samarqand", "Navoiy"
+  // Ofis manzili (ko'rsatish uchun) — ixtiyoriy
+  address   String?
+  // Kontakt — telefon yoki email
+  contact   String?
+  // Mijoz shu viloyatdan kelsa qanday taklif beriladi
+  offerType String   @default("office_visit") // "office_visit" | "online_only" | "both"
+  // Qo'shimcha ma'lumot (masalan: "1-qavat", "21-soatgacha ochiq")
+  note      String?  @db.Text
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, region])
+  @@index([companyId, isActive])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EDIT-042 — Ikki bosqichli autentifikatsiya (2-Factor Authentication)
+//
+// "2 ta parol qo'yib qo'yasiz — shu parolning o'ziga borasiz progaga kirish
+// uchun" (video kontekst: 50:32–50:42).
+//
+// Kompaniya yoki menejer qo'shimcha xavfsizlik darajasini yoqib qo'yishi mumkin.
+// Hozir TOTP (Google Authenticator / Authy / 1Password) qo'llab-quvvatlanadi;
+// `method` maydoni kelajakda email/SMS kabi metodlarni qo'shish uchun ochiq.
+//
+// `userId` Company.id YOKI Manager.id'ga ishora qiladi; foreign key qo'yilmagan
+// — ikkala turdagi sub'ektni qo'llash uchun (polymorphic). Qaysi modelni
+// so'roq qilish kerakligi `userType` orqali aniqlanadi.
+//
+// Login oqimi (`auth.controller.login`):
+//   1) username + password tekshiriladi. Agar 2FA YOQILGAN bo'lsa, token
+//      qaytarilmaydi: o'rniga `requiresTwoFactor: true` + `pendingUserId` +
+//      `userType` qaytariladi (qisqa muddatli, parol allaqachon tasdiqlangan).
+//   2) Frontend ikkinchi step ochadi — "Authenticator kodingizni kiriting".
+//   3) `POST /api/auth/2fa/login-verify` — token verify, JWT tarqatiladi.
+//
+// Setup oqimi (`/api/auth/2fa/setup` + `/verify`):
+//   1) Foydalanuvchi profilidan "2FA yoqish" tugmasini bosadi.
+//   2) Backend yangi secret generatsiya qiladi, `otpauthUrl` qaytaradi.
+//   3) Foydalanuvchi Authenticator ilovada QR'ni skanerlaydi.
+//   4) `POST /api/auth/2fa/verify` orqali kodni kiritadi → enabled=true.
+// ─────────────────────────────────────────────────────────────────────────────
+model TwoFactorAuth {
+  id          String    @id @default(cuid())
+  // Company.id yoki Manager.id. Bittada bitta ikki-faktor (unique).
+  userId      String    @unique
+  // "manager" yoki "company" — qaysi model id'ga ishora qiladi.
+  userType    String
+  // "totp" (Google Authenticator) yoki "email" (kelajakda)
+  method      String    @default("totp")
+  // Base32 encoded TOTP secret (RFC4648 alphabet). Setup paytida generatsiya
+  // qilinadi, verify oqimida ishlatiladi.
+  // PRODUCTION: bu joyda KMS shifrlash tavsiya etiladi. Hozir plain text.
+  secret      String?
+  // Bir martalik emergency code'lar (8 ta). Foydalanuvchi telefonini yo'qotsa
+  // shu kodlardan birini kiritsa, list'dan o'chiriladi va kira oladi.
+  backupCodes String[]  @default([])
+  // True bo'lsa, login oqimida 2-step majburiy. Setup tugagandan keyin true.
+  enabled     Boolean   @default(false)
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userType])
+}

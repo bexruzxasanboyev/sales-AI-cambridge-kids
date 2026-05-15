@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc:*)",
+      "Bash(npx --prefix /home/grafeas/Personal/SalesAi/salesai/backend tsc --noEmit --project /home/grafeas/Personal/SalesAi/salesai/backend/tsconfig.json)",
+      "Bash(tee /tmp/tsc-backend.log)",
+      "Bash(tee /tmp/tsc-frontend.log)",
+      "Bash(tee /tmp/ts2.log)",
+      "Bash(tee /tmp/ts3.log)",
+      "Bash(tee /tmp/ts4.log)",
+      "Bash(tee /tmp/ts5.log)",
+      "Bash(tee /tmp/tsf.log)",
+      "Bash(tee /tmp/tsf2.log)",
+      "Bash(npm run:*)",
+      "Bash(SSHPASS='kVxrHupUkcek' sshpass:*)",
+      "Bash(sshpass -e rsync -avz --no-times -e 'ssh -o StrictHostKeyChecking=no' src/middlewares/upload.ts src/app.ts src/server.ts src/controllers/voice-exam.controller.ts root@157.180.46.214:/tmp/salesai-deploy-stage/)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" https://visionsalesai.asosit.uz/api/voice-exam/scenarios)",
+      "Bash(sshpass -e rsync -avz --no-times -e 'ssh -o StrictHostKeyChecking=no' prisma/migrations/20260413100000_add_sale_closed_at/ root@157.180.46.214:/var/www/salesai-backend/prisma/migrations/20260413100000_add_sale_closed_at/)",
+      "Bash(sshpass -e rsync -avz --no-times -e 'ssh -o StrictHostKeyChecking=no' src/services/voice-exam/grader.ts root@157.180.46.214:/var/www/salesai-backend/src/services/voice-exam/grader.ts)",
+      "Bash(tee /tmp/tsbe.log)",
+      "Bash(grep -rn \"exam\" /home/grafeas/Personal/SalesAi/salesai/frontend/src/router*)",
+      "Bash(npm install:*)",
+      "Bash(tee /tmp/tsff.log)",
+      "Bash(sshpass -e rsync -avz --no-times -e 'ssh -o StrictHostKeyChecking=no' src/controllers/voice-test.controller.ts src/routes/voice-test.ts src/app.ts root@157.180.46.214:/tmp/salesai-deploy2/)",
+      "Bash(tee /tmp/tsback.log)",
+      "Bash(tee /tmp/tsgr.log)",
+      "Bash(sshpass -e rsync -avz --no-times -e 'ssh -o StrictHostKeyChecking=no' knowledge_base/vision_ielts_course.md root@157.180.46.214:/var/www/salesai-backend/knowledge_base/vision_ielts_course.md)",
+      "Bash(tee /tmp/tssb.log)",
+      "Bash(grep -E \"\\\\.\\(ts|js\\)$\")",
+      "Bash(tee /tmp/tsdr.log)",
+      "Bash(sshpass -e rsync -avz --no-times -e 'ssh -o StrictHostKeyChecking=no' src/services/daily-report.ts src/services/telegram.ts src/services/scheduler.ts root@157.180.46.214:/tmp/salesai-deploy4/)",
+      "Bash(sshpass -e rsync -avz --no-times -e 'ssh -o StrictHostKeyChecking=no' src/controllers/profile.controller.ts root@157.180.46.214:/var/www/salesai-backend/src/controllers/profile.controller.ts)"
+    ]
+  }
+}
